@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"entgo.io/ent/dialect"
 	"entgo.io/ent/dialect/sql/schema"
@@ -58,6 +59,14 @@ func NewEntClient(cfg Config) *ent.Client {
 	default:
 		panic(fmt.Errorf("invalid dialect: %s", cfg.Dialect))
 	}
+
+	// Configure connection pool to prevent exhausting database connection limit
+	// Aiven Free tier: 20 max connections
+	// Single container deployment: use 15, leave 5 for admin/monitoring
+	sqlDB.SetMaxOpenConns(15)                     // Max 15 concurrent queries
+	sqlDB.SetMaxIdleConns(5)                      // Keep 5 connections warm
+	sqlDB.SetConnMaxLifetime(5 * time.Minute)     // Recycle connections periodically
+	sqlDB.SetConnMaxIdleTime(2 * time.Minute)     // Close idle connections
 
 	drv := entsql.OpenDB(dbDialect, sqlDB)
 	opts = append(opts, ent.Driver(drv))
